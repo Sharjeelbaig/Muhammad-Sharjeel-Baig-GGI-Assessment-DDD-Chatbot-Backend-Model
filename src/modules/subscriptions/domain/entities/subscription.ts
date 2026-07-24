@@ -78,18 +78,32 @@ export class Subscription {
     return this.props.remainingMessages === null;
   }
 
-  /** Can this bundle cover one more message right now? */
-  hasQuota(): boolean {
-    return (
-      this.props.status === 'active' && (this.isUnlimited() || this.props.remainingMessages! > 0)
-    );
+  get endDate() {
+    return this.props.endDate;
+  }
+
+  /**
+   * Is this bundle still in service at `at`?
+   *
+   * `cancelled` still counts: cancelling stops the *renewal*, it does not confiscate
+   * the cycle the user already paid for (see the cancellation note in
+   * `docs/reference/data-model.md`). `inactive` (payment failed) does not count.
+   */
+  isServable(at: Date = new Date()): boolean {
+    const live = this.props.status === 'active' || this.props.status === 'cancelled';
+    return live && at < this.props.endDate;
+  }
+
+  /** Can this bundle cover one more message at `at`? */
+  hasQuota(at: Date = new Date()): boolean {
+    return this.isServable(at) && (this.isUnlimited() || this.props.remainingMessages! > 0);
   }
 
   // ---- behavior (invariants live here) ----
 
   /** Deduct one message. Throws if it can't — callers must check hasQuota() first. */
-  consumeOne(): void {
-    if (!this.hasQuota()) throw new Error('no quota on this subscription');
+  consumeOne(at: Date = new Date()): void {
+    if (!this.hasQuota(at)) throw new Error('no quota on this subscription');
     if (!this.isUnlimited()) this.props.remainingMessages! -= 1;
   }
 
@@ -112,7 +126,12 @@ export class Subscription {
     this.props.status = 'inactive';
   }
 
-  /** Cancel: ends the current cycle, prevents future renewals, keeps all history. */
+  /**
+   * Cancel: the current billing cycle becomes the last one. Auto-renew is turned
+   * off and the status records that the user cancelled, but the bundle keeps
+   * serving until `endDate` — and every historical row (interactions, ledger,
+   * payment attempts) is left untouched.
+   */
   cancel(): void {
     this.props.autoRenew = false;
     this.props.status = 'cancelled';
