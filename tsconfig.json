@@ -2,10 +2,16 @@
   "compilerOptions": {
     "target": "ES2022",
     "module": "CommonJS",
-    "moduleResolution": "Node",
+    "moduleResolution": "Node10",
+    // `jose` ships ESM-only. Node 22+ can require() it, but Node16 resolution
+    // rejects the import at compile time, so we stay on classic resolution.
+    "ignoreDeprecations": "6.0",
     "outDir": "dist",
     "rootDir": ".",
     "esModuleInterop": true,
+    // Global type packages have to be listed explicitly; everything else is
+    // pulled in by its import.
+    "types": ["node", "jest"],
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
