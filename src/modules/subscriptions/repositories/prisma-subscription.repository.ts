@@ -67,11 +67,17 @@ export class PrismaSubscriptionRepository implements SubscriptionRepository {
     return rows.map(toDomain);
   }
 
+  /**
+   * Mirrors `Subscription.hasQuota()`: `cancelled` bundles keep serving until
+   * `endDate`, `inactive` (payment failed) ones never do. Keep the two in step —
+   * if this predicate and the entity disagree, the in-memory fake and the real
+   * database will give different answers for the same user.
+   */
   async findActiveWithQuota(userId: string): Promise<Subscription[]> {
     const rows = await this.prisma.subscription.findMany({
       where: {
         userId,
-        status: 'active',
+        status: { in: ['active', 'cancelled'] },
         endDate: { gt: new Date() },
         OR: [{ remainingMessages: null }, { remainingMessages: { gt: 0 } }],
       },
