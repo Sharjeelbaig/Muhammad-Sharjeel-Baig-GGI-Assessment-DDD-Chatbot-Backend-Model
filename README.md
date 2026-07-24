@@ -1,8 +1,8 @@
-# GGI Backend Test — <!-- TODO: Your Full Name -->
+# GGI Backend Test: Sharjeel Baig
 
 > Secure, production-grade backend: AI chat with quota/subscription billing, built
 > with TypeScript, REST, Domain-Driven Design, and PostgreSQL.
->
+
 ---
 
 ## 1. Overview
@@ -25,7 +25,7 @@
   Prisma models; the schema lives in [`prisma/schema.prisma`](prisma/schema.prisma).
 - Independent modules: `chat/` and `subscriptions/` (plus a supporting `users/`).
 
-Each module is split into the layers the assessment names, so the tree *is* the
+Each module is split into the layers the assessment names, so the tree _is_ the
 architecture:
 
 ```
@@ -46,6 +46,7 @@ class: both sides depend on the abstraction, which is dependency inversion made
 physical. **Business logic never depends on framework or transport** —
 `grep -rl "@prisma/client" src/` only ever hits `repositories/` files and
 `shared/db/prisma.ts`, and nothing under `domain/` imports Express.
+
 - <!-- TODO: note any deviation you made from the docs -->
 
 ## 3. Security model
@@ -66,27 +67,29 @@ backend is a **resource server** that only verifies tokens. Highlights:
 
 ### Threat model
 
-| Threat | Control |
-|---|---|
-| Stolen bearer token | sender-constrained (DPoP) proof-of-possession |
-| Replay of a captured request | nonce (`jti`) store + timestamp window |
-| XSS via stored question | input sanitization + JSON-only responses |
-| SQL injection | Prisma parameterization; raw SQL only via `Prisma.sql` templates |
-| Mass assignment | zod `.strict()` schemas, explicit field mapping |
-| Privilege escalation | roles read from our DB, not the token; domain policy checks |
-| Brute force / abuse | per-IP + per-user rate limits, tighter on auth |
-| Oversized payload DoS | body size limit + global request timeout |
-| Cross-origin abuse | strict CORS allowlist |
-| Info leak via errors | centralized handler returns typed codes, never stack traces |
+| Threat                       | Control                                                          |
+| ---------------------------- | ---------------------------------------------------------------- |
+| Stolen bearer token          | sender-constrained (DPoP) proof-of-possession                    |
+| Replay of a captured request | nonce (`jti`) store + timestamp window                           |
+| XSS via stored question      | input sanitization + JSON-only responses                         |
+| SQL injection                | Prisma parameterization; raw SQL only via `Prisma.sql` templates |
+| Mass assignment              | zod `.strict()` schemas, explicit field mapping                  |
+| Privilege escalation         | roles read from our DB, not the token; domain policy checks      |
+| Brute force / abuse          | per-IP + per-user rate limits, tighter on auth                   |
+| Oversized payload DoS        | body size limit + global request timeout                         |
+| Cross-origin abuse           | strict CORS allowlist                                            |
+| Info leak via errors         | centralized handler returns typed codes, never stack traces      |
 
 ## 4. Setup instructions
 
 > <!-- TODO: verify these commands once the project is scaffolded -->
 
 ### Prerequisites
+
 - Node.js 20 LTS, Docker + docker-compose, an Auth0 (or Keycloak) tenant.
 
 ### Steps
+
 ```bash
 # 1. Install
 npm install
@@ -110,15 +113,16 @@ npm run lint && npm run typecheck
 ```
 
 ### Environment variables
-| var | purpose |
-|---|---|
-| `DATABASE_URL` | Postgres connection string |
-| `OIDC_ISSUER` | e.g. `https://<tenant>.auth0.com/` |
-| `OIDC_AUDIENCE` | API identifier |
-| `OIDC_JWKS_URI` | JWKS endpoint |
-| `CORS_ORIGINS` | comma-separated allowlist |
-| `REQUEST_TIMEOUT_MS` | global request timeout |
-| `MAX_BODY_BYTES` | request body size limit |
+
+| var                    | purpose                               |
+| ---------------------- | ------------------------------------- |
+| `DATABASE_URL`         | Postgres connection string            |
+| `OIDC_ISSUER`          | e.g. `https://<tenant>.auth0.com/`    |
+| `OIDC_AUDIENCE`        | API identifier                        |
+| `OIDC_JWKS_URI`        | JWKS endpoint                         |
+| `CORS_ORIGINS`         | comma-separated allowlist             |
+| `REQUEST_TIMEOUT_MS`   | global request timeout                |
+| `MAX_BODY_BYTES`       | request body size limit               |
 | `PAYMENT_FAILURE_RATE` | billing simulation (test determinism) |
 
 ## 5. API
@@ -126,17 +130,17 @@ npm run lint && npm run typecheck
 Base path `/api/v1`. **All** routes require authentication; `GET /health` is the
 only exception (liveness probe, returns up/down only).
 
-| Method | Route | Access |
-|---|---|---|
-| POST | `/api/v1/chat` | owner |
-| GET | `/api/v1/chat/history` | owner (admin may pass `?userId=`) |
-| POST | `/api/v1/subscriptions` | owner |
-| GET | `/api/v1/subscriptions` | owner (admin may pass `?userId=`) |
-| GET | `/api/v1/subscriptions/:id` | owner or admin |
-| PATCH | `/api/v1/subscriptions/:id` | owner (only `autoRenew` mutable) |
-| POST | `/api/v1/subscriptions/:id/cancel` | owner |
-| GET | `/api/v1/admin/metrics` | admin |
-| GET | `/health` | public (liveness) |
+| Method | Route                              | Access                            |
+| ------ | ---------------------------------- | --------------------------------- |
+| POST   | `/api/v1/chat`                     | owner                             |
+| GET    | `/api/v1/chat/history`             | owner (admin may pass `?userId=`) |
+| POST   | `/api/v1/subscriptions`            | owner                             |
+| GET    | `/api/v1/subscriptions`            | owner (admin may pass `?userId=`) |
+| GET    | `/api/v1/subscriptions/:id`        | owner or admin                    |
+| PATCH  | `/api/v1/subscriptions/:id`        | owner (only `autoRenew` mutable)  |
+| POST   | `/api/v1/subscriptions/:id/cancel` | owner                             |
+| GET    | `/api/v1/admin/metrics`            | admin                             |
+| GET    | `/health`                          | public (liveness)                 |
 
 Errors use a typed envelope: `{"error":{"code":"QUOTA_EXCEEDED","message":"...","requestId":"..."}}`.
 The `ErrorCode` enum and its HTTP status mapping are in
