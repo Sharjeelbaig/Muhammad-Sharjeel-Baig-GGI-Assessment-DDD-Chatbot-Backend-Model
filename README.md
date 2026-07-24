@@ -3,15 +3,6 @@
 > Secure, production-grade backend: AI chat with quota/subscription billing, built
 > with TypeScript, REST, Domain-Driven Design, and PostgreSQL.
 >
-> **This README is a submission requirement** — it must explain architecture
-> decisions, the security model, and setup instructions. Sections are pre-filled
-> from `docs/`; replace the `TODO` markers as you build.
-
-**How to build this yourself:** open [`docs/START-HERE.md`](docs/START-HERE.md) and
-follow the step-by-step tutorial in [`docs/guide/`](docs/guide/) lesson by lesson.
-Reference material (requirements, data model, API, threat model) is in
-[`docs/reference/`](docs/reference/).
-
 ---
 
 ## 1. Overview
@@ -26,13 +17,12 @@ Reference material (requirements, data model, API, threat model) is in
 ## 2. Architecture decisions
 
 - **Clean Architecture / DDD** with strict inward-pointing dependencies. Domain
-  layer is pure TypeScript (no framework imports). See
-  [`docs/guide/00-mental-model-and-ddd.md`](docs/guide/00-mental-model-and-ddd.md).
+  layer is pure TypeScript (no framework imports).
 - **Express** (tutorial default, keeps DDD wiring visible) — swappable for NestJS.
   Repositories are domain **interfaces** with Prisma **adapters** —
   business logic never imports Prisma or NestJS.
 - **PostgreSQL + Prisma** with migrations. Domain entities kept separate from
-  Prisma models. See [`docs/reference/data-model.md`](docs/reference/data-model.md).
+  Prisma models; the schema lives in [`prisma/schema.prisma`](prisma/schema.prisma).
 - Independent modules: `chat/` and `subscriptions/` (plus a supporting `users/`).
 
 Each module is split into the layers the assessment names, so the tree *is* the
@@ -74,7 +64,20 @@ backend is a **resource server** that only verifies tokens. Highlights:
 - Input: schema validation, **reject unknown fields** (anti mass-assignment),
   XSS sanitization, Prisma parameterization (anti SQLi).
 
-Full threat table: [`docs/reference/security-model.md`](docs/reference/security-model.md).
+### Threat model
+
+| Threat | Control |
+|---|---|
+| Stolen bearer token | sender-constrained (DPoP) proof-of-possession |
+| Replay of a captured request | nonce (`jti`) store + timestamp window |
+| XSS via stored question | input sanitization + JSON-only responses |
+| SQL injection | Prisma parameterization; raw SQL only via `Prisma.sql` templates |
+| Mass assignment | zod `.strict()` schemas, explicit field mapping |
+| Privilege escalation | roles read from our DB, not the token; domain policy checks |
+| Brute force / abuse | per-IP + per-user rate limits, tighter on auth |
+| Oversized payload DoS | body size limit + global request timeout |
+| Cross-origin abuse | strict CORS allowlist |
+| Info leak via errors | centralized handler returns typed codes, never stack traces |
 
 ## 4. Setup instructions
 
@@ -120,8 +123,24 @@ npm run lint && npm run typecheck
 
 ## 5. API
 
-Base path `/api/v1`, all routes authenticated. Full reference:
-[`docs/reference/api-reference.md`](docs/reference/api-reference.md).
+Base path `/api/v1`. **All** routes require authentication; `GET /health` is the
+only exception (liveness probe, returns up/down only).
+
+| Method | Route | Access |
+|---|---|---|
+| POST | `/api/v1/chat` | owner |
+| GET | `/api/v1/chat/history` | owner (admin may pass `?userId=`) |
+| POST | `/api/v1/subscriptions` | owner |
+| GET | `/api/v1/subscriptions` | owner (admin may pass `?userId=`) |
+| GET | `/api/v1/subscriptions/:id` | owner or admin |
+| PATCH | `/api/v1/subscriptions/:id` | owner (only `autoRenew` mutable) |
+| POST | `/api/v1/subscriptions/:id/cancel` | owner |
+| GET | `/api/v1/admin/metrics` | admin |
+| GET | `/health` | public (liveness) |
+
+Errors use a typed envelope: `{"error":{"code":"QUOTA_EXCEEDED","message":"...","requestId":"..."}}`.
+The `ErrorCode` enum and its HTTP status mapping are in
+[`src/shared/errors/error-codes.ts`](src/shared/errors/error-codes.ts).
 
 ```bash
 curl -X POST http://localhost:3000/api/v1/chat \
@@ -133,7 +152,6 @@ curl -X POST http://localhost:3000/api/v1/chat \
 
 - **"Deduct from the bundle with the latest remaining quota"** → the most recently
   activated active bundle that still has quota (`ORDER BY start_date DESC ...`).
-  See [`docs/guide/08-chat-module.md`](docs/guide/08-chat-module.md).
 - **Free-quota monthly reset** is implemented via a `YYYY-MM` period key (reset is
   automatic on the 1st); an optional cron handles cleanup.
 - **"Cancellation ends the current billing cycle"** → the cancelled bundle keeps
@@ -152,12 +170,9 @@ curl -X POST http://localhost:3000/api/v1/chat \
 ## 7. Testing notes
 
 The auth provider is **mocked, not bypassed**: tests run a local JWKS and sign
-real tokens/DPoP proofs, so the full verification path executes. See
-[`docs/guide/11-testing.md`](docs/guide/11-testing.md).
+real tokens/DPoP proofs, so the full verification path executes.
 
 ## 8. Project status checklist
 
-Track against [`docs/reference/requirements.md`](docs/reference/requirements.md). Submit only
-when every box there is ticked, the repo is public and named with your full name,
-and the assessment PDF is committed — it is in the repo root as
-[`GGI-BACKEND-TEST.pdf`](GGI-BACKEND-TEST.pdf).
+The assessment brief is committed at [`GGI-BACKEND-TEST.pdf`](GGI-BACKEND-TEST.pdf).
+Submit only when the repo is public and named with your full name.
