@@ -55,8 +55,11 @@ External IdP (**Auth0**/**Keycloak** — <!-- TODO: which one you used -->); the
 backend is a **resource server** that only verifies tokens. Highlights:
 
 - Server-side JWT verification via JWKS: signature + **issuer/audience/expiry**.
-- **Possession is not enough:** DPoP sender-constrained tokens + nonce/timestamp
-  replay protection (or HMAC request signing — <!-- TODO: which you shipped -->).
+- **Possession is not enough:** DPoP (RFC 9449) sender-constrained tokens. Every
+  request carries a fresh proof signed by a client-held key, naming that exact
+  method and URL, with a one-time `jti` and a 60-second freshness window. The
+  token's `cnf.jkt` must match the proof key's thumbprint, so a stolen token
+  paired with an attacker's own key is refused.
 - **RBAC enforced twice:** a `requireRole` guard at the controller **and** an
   ownership policy inside the domain. Roles are read from our DB, not the token.
 - Middleware: helmet headers, restricted CORS, body-size limits, content-type
@@ -82,11 +85,11 @@ backend is a **resource server** that only verifies tokens. Highlights:
 
 ## 4. Setup instructions
 
-> <!-- TODO: verify these commands once the project is scaffolded -->
-
 ### Prerequisites
 
-- Node.js 20 LTS, Docker + docker-compose, an Auth0 (or Keycloak) tenant.
+- Node.js 20+, Docker + docker-compose, and an OIDC provider (Auth0 or Keycloak).
+  The backend is provider-agnostic — it only needs an issuer, an audience and a
+  JWKS URL.
 
 ### Steps
 
@@ -108,9 +111,16 @@ npm run seed
 npm run dev               # http://localhost:3000
 
 # 6. Test
-npm test                  # unit + integration (needs Postgres)
+npm test                  # unit + integration (needs Postgres running)
+npm run test:unit         # domain + use cases only, no database
 npm run lint && npm run typecheck
+
+# 7. Call a protected route by hand
+npm run token -- POST http://localhost:3000/api/v1/chat
 ```
+
+`npm run token` prints a token and a matching DPoP proof, because a proof is
+single-use and bound to one method and URL — awkward to craft by hand.
 
 ### Environment variables
 
@@ -173,8 +183,22 @@ curl -X POST http://localhost:3000/api/v1/chat \
 
 ## 7. Testing notes
 
-The auth provider is **mocked, not bypassed**: tests run a local JWKS and sign
-real tokens/DPoP proofs, so the full verification path executes.
+The auth provider is **mocked, not bypassed**. Tests stand up a local JWKS and
+sign genuine tokens, so signature, issuer, audience, expiry and the DPoP proof
+are verified by the same code that runs in production — no test-only flag skips
+the middleware. Because a proof commits to an absolute URL, the suite runs the
+app on a real ephemeral port and signs for that address.
+
+**54 tests**, unit and integration. The headline one fires ten concurrent chat
+requests at a bundle with one message left and asserts exactly one `200`, nine
+`402`s, and a bundle that lands on exactly zero. A second race asserts that ten
+parallel requests against a fresh free allowance yield exactly three successes.
+
+```bash
+npm test
+# Test Suites: 7 passed, 7 total
+# Tests:       54 passed, 54 total
+```
 
 ## 8. Project status checklist
 

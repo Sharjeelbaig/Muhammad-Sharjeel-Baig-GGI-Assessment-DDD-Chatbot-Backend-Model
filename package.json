@@ -11,6 +11,8 @@
     "seed": "tsx scripts/seed.ts",
     "start": "node dist/src/server.js",
     "test": "jest --runInBand",
+    "test:unit": "jest test/unit --runInBand",
+    "token": "tsx scripts/mint-token.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "keywords": [],

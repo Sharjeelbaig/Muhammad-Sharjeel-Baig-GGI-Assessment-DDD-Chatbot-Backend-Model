@@ -58,7 +58,9 @@ export function createApp(container: Container = buildContainer()): Express {
   app.use('/api', globalLimiter);
   app.use('/api', authMiddleware(container.users));
 
-  // Feature routers mount here.
+  app.use('/api/v1', container.routers.chat);
+  app.use('/api/v1', container.routers.subscriptions);
+  app.use('/api/v1', container.routers.metrics);
 
   app.use(errorHandler); // must be last
   return app;

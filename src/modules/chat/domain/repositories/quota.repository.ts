@@ -1,15 +1,35 @@
-import { QuotaDecision } from '../services/quota.service';
+/**
+ * What actually paid for a message.
+ *
+ * Deliberately not `QuotaDecision` from `quota.service`: the service reasons
+ * over whole `Subscription` entities to make a *decision*, while the repository
+ * performs the *deduction* inside a transaction and only needs to report which
+ * row it debited. Keeping the transaction lean matters — it holds a row lock
+ * while it runs.
+ */
+export type QuotaConsumption =
+  | { source: 'free'; period: string }
+  | { source: 'subscription'; subscriptionId: string };
+
+export interface QuotaLedgerEntry {
+  userId: string;
+  chatInteractionId: string;
+  consumption: QuotaConsumption;
+}
 
 /**
- * Port: the transaction is an implementation detail hidden behind this method.
- * The domain only asks for "one atomic deduction"; the adapter (Lesson 08) picks
- * the locking strategy.
+ * Port: the transaction is an implementation detail hidden behind these methods.
+ * The domain only asks for "one atomic deduction"; the adapter picks the locking
+ * strategy.
  */
 export interface QuotaRepository {
   /**
-   * Atomically: load the user's free-usage + active bundles, decide + deduct one
-   * message inside a single DB transaction with row locks, and return which source
-   * paid. Returns null if no quota anywhere.
+   * Atomically decide and deduct one message — free allowance first, otherwise
+   * the active bundle with the latest remaining quota. Returns null when the
+   * user has no quota left anywhere.
    */
-  consumeOne(userId: string, period: string): Promise<QuotaDecision | null>;
+  consumeOne(userId: string, period: string): Promise<QuotaConsumption | null>;
+
+  /** Audit trail tying an interaction to the quota source that paid for it. */
+  recordLedger(entry: QuotaLedgerEntry): Promise<void>;
 }
