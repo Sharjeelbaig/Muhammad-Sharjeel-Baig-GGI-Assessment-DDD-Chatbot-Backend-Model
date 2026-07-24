@@ -18,6 +18,7 @@ import {
 import { RunBillingCycle } from './modules/subscriptions/application/run-billing-cycle';
 import { chatRouter } from './modules/chat/controllers/chat.router';
 import { subscriptionRouter } from './modules/subscriptions/controllers/subscription.router';
+import { metricsRouter } from './observability/metrics.router';
 
 /**
  * The composition root: the single place that knows about concrete adapters.
@@ -43,7 +44,7 @@ export function buildContainer() {
   const listSubscriptions = new ListSubscriptions(subscriptions);
   const runBillingCycle = new RunBillingCycle(subscriptions, payments, paymentAttempts);
 
-  const routers: { chat: Router; subscriptions: Router } = {
+  const routers: { chat: Router; subscriptions: Router; metrics: Router } = {
     chat: chatRouter({ askQuestion, chats }),
     subscriptions: subscriptionRouter({
       createSubscription,
@@ -52,6 +53,7 @@ export function buildContainer() {
       getSubscription,
       listSubscriptions,
     }),
+    metrics: metricsRouter(),
   };
 
   return {

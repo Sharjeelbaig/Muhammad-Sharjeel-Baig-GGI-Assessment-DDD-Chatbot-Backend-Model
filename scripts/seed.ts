@@ -11,7 +11,12 @@ async function main() {
     update: {},
     create: { authProviderSub: 'dev|user', email: 'user@ggi.local', role: 'user' },
   });
-  // eslint-disable-next-line no-console
   console.log('seeded');
 }
-main().finally(() => prisma.$disconnect());
+
+main()
+  .catch((err: unknown) => {
+    console.error('seed failed:', err);
+    process.exitCode = 1;
+  })
+  .finally(() => prisma.$disconnect());
