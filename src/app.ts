@@ -59,6 +59,7 @@ export function createApp(container: Container = buildContainer()): Express {
   app.use('/api', authMiddleware(container.users));
 
   app.use('/api/v1', container.routers.chat);
+  app.use('/api/v1', container.routers.subscriptions);
 
   app.use(errorHandler); // must be last
   return app;
