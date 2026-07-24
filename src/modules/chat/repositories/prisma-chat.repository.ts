@@ -19,20 +19,6 @@ function toDomain(r: Row): ChatInteraction {
 export class PrismaChatRepository implements ChatRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
-  async save(interaction: ChatInteraction): Promise<void> {
-    await this.prisma.chatInteraction.create({
-      data: {
-        id: interaction.id,
-        userId: interaction.userId,
-        question: interaction.question,
-        answer: interaction.answer,
-        tokenUsage: interaction.tokenUsage,
-        requestId: interaction.requestId,
-        createdAt: interaction.createdAt,
-      },
-    });
-  }
-
   async findByUser(
     userId: string,
     page: { limit: number; offset: number },

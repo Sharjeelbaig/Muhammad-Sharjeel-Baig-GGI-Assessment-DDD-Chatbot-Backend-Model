@@ -19,9 +19,6 @@ let jwks: JWTVerifyGetKey | undefined;
 
 function keySet(): JWTVerifyGetKey {
   if (!jwks) {
-    if (!env.OIDC_JWKS_URI) {
-      throw new AppError(ErrorCode.INTERNAL_ERROR, 'OIDC_JWKS_URI is not configured');
-    }
     // createRemoteJWKSet caches the keys and handles rotation for us.
     jwks = createRemoteJWKSet(new URL(env.OIDC_JWKS_URI));
   }
@@ -37,10 +34,8 @@ export async function verifyAccessToken(token: string): Promise<VerifiedToken> {
   let payload: JWTPayload;
   try {
     ({ payload } = await jwtVerify(token, keySet(), {
-      // Issuer and audience are optional in the env schema but must be enforced
-      // whenever they are configured — that is the iss/aud validation requirement.
-      ...(env.OIDC_ISSUER ? { issuer: env.OIDC_ISSUER } : {}),
-      ...(env.OIDC_AUDIENCE ? { audience: env.OIDC_AUDIENCE } : {}),
+      issuer: env.OIDC_ISSUER,
+      audience: env.OIDC_AUDIENCE,
       clockTolerance: 5, // exp/nbf with a small allowance for clock skew
     }));
   } catch {

@@ -79,12 +79,24 @@ describe('POST /api/v1/chat', () => {
     const jti = 'replayed-jti';
     const body = { question: 'hi' };
     const first = await server.signed({
-      client, sub: SUB, email: EMAIL, method: 'post', path: '/api/v1/chat', jti, body,
+      client,
+      sub: SUB,
+      email: EMAIL,
+      method: 'post',
+      path: '/api/v1/chat',
+      jti,
+      body,
     });
     expect(first.status).toBe(200);
 
     const replay = await server.signed({
-      client, sub: SUB, email: EMAIL, method: 'post', path: '/api/v1/chat', jti, body,
+      client,
+      sub: SUB,
+      email: EMAIL,
+      method: 'post',
+      path: '/api/v1/chat',
+      jti,
+      body,
     });
 
     expect(replay.status).toBe(401);

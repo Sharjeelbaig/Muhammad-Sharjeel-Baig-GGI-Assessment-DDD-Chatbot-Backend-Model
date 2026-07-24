@@ -1,6 +1,5 @@
 import { Actor } from '../../../shared/domain/actor';
 import { QuotaRepository } from '../domain/repositories/quota.repository';
-import { ChatRepository } from '../domain/repositories/chat.repository';
 import { AiClient } from '../infrastructure/mock-openai';
 import { MonthlyFreeUsage } from '../domain/entities/monthly-free-usage';
 import { ChatInteraction } from '../domain/entities/chat-interaction';
@@ -22,20 +21,14 @@ export interface AskQuestionResult {
 export class AskQuestion {
   constructor(
     private readonly quota: QuotaRepository,
-    private readonly chats: ChatRepository,
     private readonly ai: AiClient,
   ) {}
 
   async execute(actor: Actor, question: string): Promise<AskQuestionResult> {
     const period = MonthlyFreeUsage.periodOf(new Date());
 
-    // Deduct before generating. The other order would hand out a paid completion
-    // to everyone who raced us, because the deduction could still fail.
-    const consumption = await this.quota.consumeOne(actor.id, period);
-    if (!consumption) {
-      throw new QuotaExceededError({ period });
-    }
-
+    // Model latency must never hold a database lock. Generate first, then keep
+    // the short correctness-critical write set in one transaction below.
     const { answer, tokensUsed } = await this.ai.complete(question);
 
     const interaction = ChatInteraction.create({
@@ -45,12 +38,14 @@ export class AskQuestion {
       tokenUsage: tokensUsed,
       requestId: getContext()?.requestId ?? 'unknown',
     });
-    await this.chats.save(interaction);
-    await this.quota.recordLedger({
+    const consumption = await this.quota.consumeAndRecord({
       userId: actor.id,
-      chatInteractionId: interaction.id,
-      consumption,
+      period,
+      interaction,
     });
+    if (!consumption) {
+      throw new QuotaExceededError({ period });
+    }
 
     return {
       interactionId: interaction.id,

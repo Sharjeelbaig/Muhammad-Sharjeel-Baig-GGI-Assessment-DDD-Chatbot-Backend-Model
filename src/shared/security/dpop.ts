@@ -6,6 +6,7 @@ import {
   JWK,
   JWTPayload,
 } from 'jose';
+import { createHash } from 'node:crypto';
 import { AppError } from '../errors/app-error';
 import { ErrorCode } from '../errors/error-codes';
 import { nonceStore } from './nonce-store';
@@ -15,6 +16,7 @@ const MAX_AGE_SEC = 60;
 
 export interface DpopInput {
   proof: string;
+  accessToken: string;
   method: string;
   url: string;
   tokenCnfJkt?: string;
@@ -26,7 +28,7 @@ export interface DpopInput {
  * it names this exact request, and it can only be used once.
  */
 export async function verifyDpop(input: DpopInput): Promise<void> {
-  const { proof, method, url, tokenCnfJkt } = input;
+  const { proof, accessToken, method, url, tokenCnfJkt } = input;
 
   let header: ReturnType<typeof decodeProtectedHeader>;
   try {
@@ -63,14 +65,20 @@ export async function verifyDpop(input: DpopInput): Promise<void> {
     throw new AppError(ErrorCode.REPLAY_DETECTED, 'DPoP proof expired');
   }
 
-  // 3. Single use — a captured proof replayed within the window is rejected.
+  // 3. The proof is for this exact access token, not merely this URL and key.
+  const expectedAth = createHash('sha256').update(accessToken).digest('base64url');
+  if (payload['ath'] !== expectedAth) {
+    throw new AppError(ErrorCode.UNAUTHENTICATED, 'DPoP access-token hash mismatch');
+  }
+
+  // 4. Single use — a captured proof replayed within the window is rejected.
   const jti = typeof payload['jti'] === 'string' ? payload['jti'] : '';
   if (!jti || (await nonceStore.seen(jti))) {
     throw new AppError(ErrorCode.REPLAY_DETECTED, 'DPoP proof replayed');
   }
   await nonceStore.remember(jti, MAX_AGE_SEC);
 
-  // 4. The access token must be bound to this very key, so a stolen token
+  // 5. The access token must be bound to this very key, so a stolen token
   //    paired with an attacker's own key is refused.
   const thumbprint = await calculateJwkThumbprint(jwk);
   if (!tokenCnfJkt || tokenCnfJkt !== thumbprint) {

@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { createApp } from '../../src/app';
-import { initTestIdp, makeClientKey, issueToken, ClientKey } from '../helpers/auth';
+import { initTestIdp, makeClientKey, issueToken, makeDpopProof, ClientKey } from '../helpers/auth';
 import { TestServer } from '../helpers/server';
 import { resetDatabase, disconnect, prisma } from '../helpers/db';
 import { data, errorCode } from '../helpers/envelope';
@@ -156,6 +156,20 @@ describe('security middleware', () => {
 
     expect(res.body).not.toHaveProperty('stack');
     expect(JSON.stringify(res.body)).not.toContain('at ');
+  });
+
+  it('rejects a DPoP proof made for a different access token', async () => {
+    const token = await issueToken({ sub: USER_SUB, email: USER_EMAIL, jkt: client.jkt });
+    const url = `${server.baseUrl}/api/v1/metrics`;
+    const proof = await makeDpopProof(client, 'GET', url, `${token}.different`);
+
+    const res = await request(server.server)
+      .get('/api/v1/metrics')
+      .set('Authorization', `DPoP ${token}`)
+      .set('DPoP', proof);
+
+    expect(res.status).toBe(401);
+    expect(errorCode(res)).toBe('UNAUTHENTICATED');
   });
 });
 

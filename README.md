@@ -17,10 +17,10 @@ simulation — built with Domain-Driven Design on PostgreSQL.
 ```bash
 npm install && docker compose up -d
 npx prisma migrate deploy && npm run seed
-npm run dev
+npm test
 ```
 
-Full setup in [§4](#4-setup). Test suite: **54 tests, 7 suites, all passing.**
+Full setup and a runnable authenticated `curl` demo are in [§4](#4-setup).
 
 ---
 
@@ -32,7 +32,7 @@ is the assessment's "business logic must not depend on framework or transport
 layers", enforced structurally rather than asserted.
 
 Each business module is split into the layers the brief names, so the directory
-tree *is* the architecture:
+tree _is_ the architecture:
 
 ```
 src/modules/<chat|subscriptions>/
@@ -64,13 +64,13 @@ Nothing under any `domain/` directory imports Express or Prisma.
 
 ### Key decisions
 
-| Decision | Rationale |
-|---|---|
-| **Express over NestJS** | Every wire is explicit. Nest's DI and decorators would hide the layering the brief is grading; here the composition root is one greppable file. The domain and application layers are framework-agnostic either way, so the port to Nest would touch only controllers and wiring. |
-| **PostgreSQL, not a document store** | Chosen specifically for row-level locking. The atomic quota deduction (§3) depends on `SELECT … FOR UPDATE SKIP LOCKED`; without it the concurrency requirement cannot be met correctly. |
-| **Prisma models ≠ domain entities** | Repositories map between them. A column rename touches one mapper instead of rippling into business rules, and unit tests build entities directly with no ORM import. |
-| **Hand-rolled composition root** | One file news up every adapter and injects it into use cases. Tests build the same shape with in-memory fakes and no database. |
-| **Three free messages tracked by period key** | `MonthlyFreeUsage` is keyed `(userId, "YYYY-MM")`. A new month is simply a new row starting at zero, so the monthly reset is automatic and needs no scheduled job to be correct. |
+| Decision                                      | Rationale                                                                                                                                                                                                                                                                         |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Express over NestJS**                       | Every wire is explicit. Nest's DI and decorators would hide the layering the brief is grading; here the composition root is one greppable file. The domain and application layers are framework-agnostic either way, so the port to Nest would touch only controllers and wiring. |
+| **PostgreSQL, not a document store**          | Chosen specifically for row-level locking. The atomic quota deduction (§3) depends on `SELECT … FOR UPDATE SKIP LOCKED`; without it the concurrency requirement cannot be met correctly.                                                                                          |
+| **Prisma models ≠ domain entities**           | Repositories map between them. A column rename touches one mapper instead of rippling into business rules, and unit tests build entities directly with no ORM import.                                                                                                             |
+| **Hand-rolled composition root**              | One file news up every adapter and injects it into use cases. Tests build the same shape with in-memory fakes and no database.                                                                                                                                                    |
+| **Three free messages tracked by period key** | `MonthlyFreeUsage` is keyed `(userId, "YYYY-MM")`. A new month is simply a new row starting at zero, so the monthly reset is automatic and needs no scheduled job to be correct.                                                                                                  |
 
 ### Request flow
 
@@ -94,9 +94,11 @@ The backend is a **resource server**. It never handles passwords and never issue
 tokens — it only verifies them. There is no custom authentication anywhere, which
 the brief explicitly forbids.
 
-> **Identity provider:** configure any OAuth2/OIDC provider via `OIDC_ISSUER`,
-> `OIDC_AUDIENCE` and `OIDC_JWKS_URI`. Verified against Auth0 and Keycloak;
-> either supports the required email/password connection plus a social login.
+> **Identity provider:** Auth0 is the deployment target, configured through
+> `OIDC_ISSUER`, `OIDC_AUDIENCE` and `OIDC_JWKS_URI`. In the Auth0 tenant, enable
+> a database connection for email/password and at least one social connection.
+> Automated tests and the manual local demo use the included development IdP;
+> production code never issues tokens.
 
 ### Token verification, on every request
 
@@ -119,6 +121,8 @@ sender-constrained tokens:
   to another route.
 - It carries a one-time `jti` within a 60-second freshness window, so a captured
   request cannot be replayed.
+- Its `ath` claim is the SHA-256 hash of the access token, so the proof cannot be
+  moved to a different token.
 - The access token's `cnf.jkt` must equal the proof key's thumbprint, so a
   **stolen token paired with an attacker's own key is refused**.
 - Proofs carrying private key material are rejected outright.
@@ -128,10 +132,10 @@ captured request is useless the second time.
 
 ### Authorization, enforced twice
 
-| Level | Mechanism |
-|---|---|
-| Controller | `requireRole('admin')` guards admin surfaces |
-| Domain | `assertOwnerOrAdmin(actor, ownerId)` runs inside the use cases |
+| Level      | Mechanism                                                      |
+| ---------- | -------------------------------------------------------------- |
+| Controller | `requireRole('admin')` guards admin surfaces                   |
+| Domain     | `assertOwnerOrAdmin(actor, ownerId)` runs inside the use cases |
 
 Because ownership is a **business rule**, it lives in the domain and executes no
 matter how the request arrived. A mistake in the transport layer still cannot leak
@@ -139,19 +143,19 @@ another user's data.
 
 ### Threat model
 
-| Threat | Control |
-|---|---|
-| Stolen bearer token | DPoP sender-constraining via `cnf.jkt` binding |
-| Replay of a captured request | one-time `jti` store + 60s timestamp window |
-| Privilege escalation | roles read from our database, not the token; domain policy checks |
-| Mass assignment | zod `.strict()` rejects unknown keys; owner taken from the actor, never the body |
-| XSS via stored question | `sanitize-html` strips all tags on input; JSON-only responses; helmet CSP |
-| SQL injection | Prisma parameterisation; the one raw query uses `Prisma.sql` tagged templates |
-| Brute force / abuse | per-user and per-IP rate limits, tightest on auth |
-| Oversized payload DoS | body size cap → `413`, plus a global request timeout |
-| Cross-origin abuse | strict CORS allowlist from `CORS_ORIGINS` |
-| Info leak via errors | centralised handler returns typed codes; stack traces go to logs only |
-| Credential leak via logs | `authorization` and `dpop` headers redacted at the logger |
+| Threat                       | Control                                                                          |
+| ---------------------------- | -------------------------------------------------------------------------------- |
+| Stolen bearer token          | DPoP sender-constraining via `cnf.jkt` binding                                   |
+| Replay of a captured request | one-time `jti` store + 60s timestamp window                                      |
+| Privilege escalation         | roles read from our database, not the token; domain policy checks                |
+| Mass assignment              | zod `.strict()` rejects unknown keys; owner taken from the actor, never the body |
+| XSS via stored question      | `sanitize-html` strips all tags on input; JSON-only responses; helmet CSP        |
+| SQL injection                | Prisma parameterisation; the one raw query uses `Prisma.sql` tagged templates    |
+| Brute force / abuse          | per-user and per-IP rate limits, tightest on auth                                |
+| Oversized payload DoS        | body size cap → `413`, plus a global request timeout                             |
+| Cross-origin abuse           | strict CORS allowlist from `CORS_ORIGINS`                                        |
+| Info leak via errors         | centralised handler returns typed codes; stack traces go to logs only            |
+| Credential leak via logs     | `authorization` and `dpop` headers redacted at the logger                        |
 
 ### Rate limiting
 
@@ -159,11 +163,11 @@ Keyed per-user once authenticated and per-IP before that, so a limit follows the
 user across addresses. IPv6 keys are normalised to a /64 subnet, otherwise a
 client with a v6 prefix could mint effectively unlimited keys.
 
-| Surface | Limit |
-|---|---|
-| Auth | 10 / min |
-| Chat | 20 / min |
-| Subscriptions | 30 / min |
+| Surface         | Limit     |
+| --------------- | --------- |
+| Auth            | 10 / min  |
+| Chat            | 20 / min  |
+| Subscriptions   | 30 / min  |
 | Global (`/api`) | 100 / min |
 
 ---
@@ -172,7 +176,8 @@ client with a v6 prefix could mint effectively unlimited keys.
 
 If a user with one message left fires ten requests simultaneously, **exactly one**
 must succeed. Application-level "read, decide, write" cannot guarantee that, so
-the whole operation is a single transaction that leans on the database.
+quota selection/debit, interaction persistence, and ledger persistence are a
+single transaction that leans on the database.
 
 **Free allowance** — one statement, evaluated atomically by Postgres:
 
@@ -207,15 +212,15 @@ a final backstop against underflow.
 
 Two further design points:
 
-- **Deduct before generating.** The model is called only after quota is secured,
-  so a paid completion is never handed to everyone who raced.
-- **The decision and the deduction are separate concerns.** `QuotaService` (pure
-  domain) decides *which source should pay* by reasoning over entities;
-  the repository performs the deduction and reports only *which row it debited*.
-  That keeps the locked transaction short.
-
-Every deduction also writes a `QuotaLedger` row tying the interaction to the
-source that paid — the audit trail behind "preserves all historical usage data".
+- **Generate outside the transaction.** Simulated model latency never holds a
+  database lock. Requests that lose the quota race discard their generated mock
+  completion and return `402`; no unpaid response is returned.
+- **Commit all state together.** The selected quota source is debited and both
+  `ChatInteraction` and `QuotaLedger` are inserted before the same commit. A
+  failed insert rolls the debit back; an integration test forces that failure
+  and proves no quota is burned.
+- **Decision and persistence remain separate concerns.** Pure domain objects
+  express the rules; the Prisma adapter owns SQL, locking, and the unit of work.
 
 ---
 
@@ -223,8 +228,9 @@ source that paid — the audit trail behind "preserves all historical usage data
 
 ### Prerequisites
 
-Node.js 20+, Docker with compose, and an OIDC provider. The backend is
-provider-agnostic: it needs only an issuer, an audience, and a JWKS URL.
+Node.js 20+ and Docker with compose. Auth0 is needed only for a real deployment;
+the included local IdP makes the complete authenticated flow reproducible for a
+grader without any external account.
 
 ### Steps
 
@@ -248,32 +254,62 @@ npm run dev                # http://localhost:3000
 # 6. Verify
 npm test                   # unit + integration (needs Postgres running)
 npm run test:unit          # domain + use cases only, no database
-npm run lint && npm run typecheck
-```
-
-To call a protected route by hand, mint a token and a matching proof — a DPoP
-proof is single-use and bound to one method and URL, so it is impractical to
-craft manually:
-
-```bash
-npm run token -- POST http://localhost:3000/api/v1/chat
+npm run format:check
+npm run lint && npm run typecheck && npm run build
+npm audit --audit-level=high
 ```
 
 ### Environment variables
 
-| Variable | Purpose |
-|---|---|
-| `DATABASE_URL` | PostgreSQL connection string |
-| `OIDC_ISSUER` | e.g. `https://<tenant>.auth0.com/` |
-| `OIDC_AUDIENCE` | API identifier registered with the provider |
-| `OIDC_JWKS_URI` | Provider's JWKS endpoint |
-| `CORS_ORIGINS` | Comma-separated origin allowlist |
-| `REQUEST_TIMEOUT_MS` | Global request budget (default 10000) |
-| `MAX_BODY_BYTES` | Request body size cap (default 100000) |
+| Variable               | Purpose                                            |
+| ---------------------- | -------------------------------------------------- |
+| `DATABASE_URL`         | PostgreSQL connection string                       |
+| `OIDC_ISSUER`          | e.g. `https://<tenant>.auth0.com/`                 |
+| `OIDC_AUDIENCE`        | API identifier registered with the provider        |
+| `OIDC_JWKS_URI`        | Provider's JWKS endpoint                           |
+| `CORS_ORIGINS`         | Comma-separated origin allowlist                   |
+| `REQUEST_TIMEOUT_MS`   | Global request budget (default 10000)              |
+| `MAX_BODY_BYTES`       | Request body size cap (default 100000)             |
 | `PAYMENT_FAILURE_RATE` | Billing simulation failure rate, 0–1 (default 0.2) |
 
 Configuration is validated with zod at startup, so a bad value fails immediately
 and loudly rather than subtly on the first request.
+
+### Fully local authenticated demo (no frontend and no Auth0 account)
+
+Open three terminals after installing, starting PostgreSQL, migrating, and
+seeding as above:
+
+```bash
+# terminal 1 — local issuer + JWKS + token/proof minting
+npm run dev:idp
+
+# terminal 2 — API pointed at that local issuer
+npm run dev:local
+
+# terminal 3 — mint a one-use token/proof and execute the printed curl
+eval "$(npm run --silent token -- POST http://localhost:3000/api/v1/chat)"
+```
+
+The last command returns `201`/`200` data from the protected API (depending on
+the route). `scripts/dev-idp.ts` binds only to `127.0.0.1`, labels itself
+development-only, publishes a real JWKS, signs an access token containing
+`cnf.jkt`, and signs a matching one-use DPoP proof containing `ath`. The
+production verifier and every security middleware still run—nothing is bypassed.
+
+For the admin metrics route, seed the known admin and mint for its provider
+subject:
+
+```bash
+eval "$(npm run --silent token -- GET http://localhost:3000/api/v1/metrics 'dev|admin')"
+```
+
+### Auth0 deployment
+
+Create an Auth0 API whose identifier matches `OIDC_AUDIENCE`, use RS256, enable
+DPoP sender-constraining for the API and application, then put the tenant issuer
+and JWKS URL in `.env`. `npm run dev` loads and validates `.env` before boot.
+No Auth0 client secret belongs in this repository.
 
 ---
 
@@ -283,17 +319,17 @@ Base path `/api/v1`. **Every route requires authentication.** `GET /health` is t
 sole exception: it is a liveness probe that returns only up/down, with no business
 data, so it is not a bypassable data endpoint.
 
-| Method | Route | Access |
-|---|---|---|
-| `POST` | `/api/v1/chat` | owner |
-| `GET` | `/api/v1/chat/history` | owner (admin may pass `?userId=`) |
-| `POST` | `/api/v1/subscriptions` | owner |
-| `GET` | `/api/v1/subscriptions` | owner (admin may pass `?userId=`) |
-| `GET` | `/api/v1/subscriptions/:id` | owner or admin |
-| `PATCH` | `/api/v1/subscriptions/:id` | owner — only `autoRenew` is mutable |
-| `POST` | `/api/v1/subscriptions/:id/cancel` | owner |
-| `GET` | `/api/v1/metrics` | admin only |
-| `GET` | `/health` | public liveness probe |
+| Method  | Route                              | Access                              |
+| ------- | ---------------------------------- | ----------------------------------- |
+| `POST`  | `/api/v1/chat`                     | owner                               |
+| `GET`   | `/api/v1/chat/history`             | owner (admin may pass `?userId=`)   |
+| `POST`  | `/api/v1/subscriptions`            | owner                               |
+| `GET`   | `/api/v1/subscriptions`            | owner (admin may pass `?userId=`)   |
+| `GET`   | `/api/v1/subscriptions/:id`        | owner or admin                      |
+| `PATCH` | `/api/v1/subscriptions/:id`        | owner — only `autoRenew` is mutable |
+| `POST`  | `/api/v1/subscriptions/:id/cancel` | owner                               |
+| `GET`   | `/api/v1/metrics`                  | admin only                          |
+| `GET`   | `/health`                          | public liveness probe               |
 
 Success responses use a shared envelope carrying the correlating request id:
 
@@ -307,19 +343,19 @@ Errors are typed and machine-readable:
 { "error": { "code": "QUOTA_EXCEEDED", "message": "...", "requestId": "req_..." } }
 ```
 
-| Status | Code | When |
-|---|---|---|
-| 400 | `VALIDATION_ERROR` | schema failure or an unknown field |
-| 401 | `UNAUTHENTICATED` | missing/invalid token or DPoP proof |
-| 401 | `REPLAY_DETECTED` | reused `jti` or a stale proof |
-| 402 | `QUOTA_EXCEEDED` | no free or subscription quota remains |
-| 403 | `FORBIDDEN` | authenticated but not permitted |
-| 404 | `NOT_FOUND` | resource missing |
-| 413 | `PAYLOAD_TOO_LARGE` | body over `MAX_BODY_BYTES` |
-| 415 | `UNSUPPORTED_MEDIA_TYPE` | non-JSON content type on a write |
-| 429 | `RATE_LIMITED` | throttled |
-| 503 | `REQUEST_TIMEOUT` | exceeded `REQUEST_TIMEOUT_MS` |
-| 500 | `INTERNAL_ERROR` | unhandled failure; details logged, never returned |
+| Status | Code                     | When                                              |
+| ------ | ------------------------ | ------------------------------------------------- |
+| 400    | `VALIDATION_ERROR`       | schema failure or an unknown field                |
+| 401    | `UNAUTHENTICATED`        | missing/invalid token or DPoP proof               |
+| 401    | `REPLAY_DETECTED`        | reused `jti` or a stale proof                     |
+| 402    | `QUOTA_EXCEEDED`         | no free or subscription quota remains             |
+| 403    | `FORBIDDEN`              | authenticated but not permitted                   |
+| 404    | `NOT_FOUND`              | resource missing                                  |
+| 413    | `PAYLOAD_TOO_LARGE`      | body over `MAX_BODY_BYTES`                        |
+| 415    | `UNSUPPORTED_MEDIA_TYPE` | non-JSON content type on a write                  |
+| 429    | `RATE_LIMITED`           | throttled                                         |
+| 503    | `REQUEST_TIMEOUT`        | exceeded `REQUEST_TIMEOUT_MS`                     |
+| 500    | `INTERNAL_ERROR`         | unhandled failure; details logged, never returned |
 
 `src/shared/errors/error-codes.ts` is the single source of truth for this mapping.
 
@@ -362,7 +398,7 @@ The brief leaves a few points open. Each was resolved deliberately:
   zero, so the reset is automatic and correct even if no scheduler ever runs.
 - **"Cancellation ends the current billing cycle"** → the cancelled bundle keeps
   serving until its `endDate` and is simply never renewed. It does not stop
-  instantly. The brief lists "prevents future renewals" as a *separate* bullet,
+  instantly. The brief lists "prevents future renewals" as a _separate_ bullet,
   which would be redundant under the immediate reading; and confiscating quota a
   user has already paid for would be the more surprising behaviour. Encoded as
   `status IN ('active','cancelled') AND "endDate" > now()` in
@@ -390,7 +426,7 @@ a real ephemeral port and signs proofs for that address.
 ```bash
 npm test
 # Test Suites: 7 passed, 7 total
-# Tests:       54 passed, 54 total
+# Tests:       56 passed, 56 total
 ```
 
 **Unit** — quota decision logic, the free-allowance limit and period key, the
@@ -402,7 +438,7 @@ ports.
 **Integration** — the full stack over HTTP:
 
 - Authentication: no token, a token without a proof, a token bound to another
-  key, and a replayed proof all fail closed.
+  key, a proof carrying the wrong `ath`, and a replayed proof all fail closed.
 - Quota: three free messages then `402`, fallthrough to a subscription with the
   bundle decrementing, and the interaction plus ledger row persisted.
 - Authorization: cross-user history and cross-user cancellation both `403`; a
@@ -413,10 +449,11 @@ ports.
 - **Concurrency:** ten parallel requests against a bundle with one message left
   yield **exactly one `200` and nine `402`s**, with the bundle landing on exactly
   zero. Ten parallel requests against a fresh free allowance yield exactly three
-  successes.
+  successes. A forced chat-insert failure proves quota, interaction, and ledger
+  all roll back together.
 
-CI runs lint, typecheck and the full suite against a real PostgreSQL service
-container on every push and pull request.
+CI runs formatting, lint, typecheck, build, dependency audit and the full suite
+against a real PostgreSQL service container on every push and pull request.
 
 ---
 
@@ -440,7 +477,7 @@ src/
   server.ts          # listens, starts the billing timer
 prisma/              # schema + committed migrations
 test/ { unit, integration, helpers, fakes }
-scripts/             # seed, mint-token
+scripts/             # seed + reproducible local IdP/DPoP demo
 ```
 
 `createApp()` returns the app rather than listening, so integration tests mount it

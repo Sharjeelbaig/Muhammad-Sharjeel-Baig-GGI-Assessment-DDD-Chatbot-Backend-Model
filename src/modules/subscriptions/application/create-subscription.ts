@@ -13,7 +13,10 @@ export interface CreateSubscriptionInput {
 export class CreateSubscription {
   constructor(private readonly repo: SubscriptionRepository) {}
 
-  async execute(actor: Actor, input: CreateSubscriptionInput): Promise<Readonly<SubscriptionProps>> {
+  async execute(
+    actor: Actor,
+    input: CreateSubscriptionInput,
+  ): Promise<Readonly<SubscriptionProps>> {
     const sub = Subscription.create({
       // The owner is always the authenticated caller. Even if a client sends a
       // userId it is ignored here, on top of being rejected by the strict DTO —

@@ -114,4 +114,41 @@ describe('quota deduction under concurrency', () => {
     const usage = await prisma.monthlyFreeUsage.findFirstOrThrow();
     expect(usage.usedCount).toBe(3);
   });
+
+  it('rolls quota back when interaction persistence fails', async () => {
+    await prisma.user.create({ data: { authProviderSub: SUB, email: EMAIL } });
+    await prisma.$executeRawUnsafe(`
+      CREATE OR REPLACE FUNCTION fail_chat_insert() RETURNS trigger AS $$
+      BEGIN
+        RAISE EXCEPTION 'forced chat insert failure';
+      END;
+      $$ LANGUAGE plpgsql;
+    `);
+    await prisma.$executeRawUnsafe(`
+      CREATE TRIGGER fail_chat_insert_trigger
+      BEFORE INSERT ON "ChatInteraction"
+      FOR EACH ROW EXECUTE FUNCTION fail_chat_insert();
+    `);
+
+    try {
+      const res = await server.signed({
+        client,
+        sub: SUB,
+        email: EMAIL,
+        method: 'post',
+        path: '/api/v1/chat',
+        body: { question: 'must roll back' },
+      });
+
+      expect(res.status).toBe(500);
+      expect(await prisma.monthlyFreeUsage.count()).toBe(0);
+      expect(await prisma.chatInteraction.count()).toBe(0);
+      expect(await prisma.quotaLedger.count()).toBe(0);
+    } finally {
+      await prisma.$executeRawUnsafe(
+        'DROP TRIGGER IF EXISTS fail_chat_insert_trigger ON "ChatInteraction"',
+      );
+      await prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS fail_chat_insert()');
+    }
+  });
 });

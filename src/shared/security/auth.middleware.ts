@@ -38,6 +38,7 @@ export function authMiddleware(users: UserRepository): RequestHandler {
         const url = `${req.protocol}://${req.get('host') ?? ''}${req.originalUrl.split('?')[0]}`;
         await verifyDpop({
           proof,
+          accessToken: token,
           method: req.method,
           url,
           ...(verified.cnfJkt ? { tokenCnfJkt: verified.cnfJkt } : {}),

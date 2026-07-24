@@ -57,6 +57,7 @@ export class TestServer {
       opts.client,
       opts.method.toUpperCase(),
       url,
+      token,
       ...(opts.jti ? ([opts.jti] as const) : ([] as const)),
     );
 

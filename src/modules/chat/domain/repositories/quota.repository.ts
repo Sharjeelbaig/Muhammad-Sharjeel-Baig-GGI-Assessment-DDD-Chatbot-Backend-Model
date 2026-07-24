@@ -1,3 +1,5 @@
+import { ChatInteraction } from '../entities/chat-interaction';
+
 /**
  * What actually paid for a message.
  *
@@ -8,28 +10,23 @@
  * while it runs.
  */
 export type QuotaConsumption =
-  | { source: 'free'; period: string }
-  | { source: 'subscription'; subscriptionId: string };
+  { source: 'free'; period: string } | { source: 'subscription'; subscriptionId: string };
 
-export interface QuotaLedgerEntry {
+export interface AtomicChatEntry {
   userId: string;
-  chatInteractionId: string;
-  consumption: QuotaConsumption;
+  period: string;
+  interaction: ChatInteraction;
 }
 
 /**
- * Port: the transaction is an implementation detail hidden behind these methods.
- * The domain only asks for "one atomic deduction"; the adapter picks the locking
- * strategy.
+ * Port: quota deduction, interaction persistence, and the audit ledger are one
+ * atomic unit. The adapter owns the transaction and locking strategy.
  */
 export interface QuotaRepository {
   /**
-   * Atomically decide and deduct one message — free allowance first, otherwise
-   * the active bundle with the latest remaining quota. Returns null when the
-   * user has no quota left anywhere.
+   * Decide and deduct one message, then persist the interaction and ledger in
+   * the same transaction. Returns null without writing anything when the user
+   * has no quota left.
    */
-  consumeOne(userId: string, period: string): Promise<QuotaConsumption | null>;
-
-  /** Audit trail tying an interaction to the quota source that paid for it. */
-  recordLedger(entry: QuotaLedgerEntry): Promise<void>;
+  consumeAndRecord(entry: AtomicChatEntry): Promise<QuotaConsumption | null>;
 }

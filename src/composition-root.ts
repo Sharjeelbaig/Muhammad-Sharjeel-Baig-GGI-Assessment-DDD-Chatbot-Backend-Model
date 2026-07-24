@@ -36,7 +36,7 @@ export function buildContainer() {
   const payments = new MockPaymentGateway();
 
   // use cases — ports are injected here, never resolved at call time
-  const askQuestion = new AskQuestion(quota, chats, ai);
+  const askQuestion = new AskQuestion(quota, ai);
   const createSubscription = new CreateSubscription(subscriptions);
   const cancelSubscription = new CancelSubscription(subscriptions);
   const setAutoRenew = new SetAutoRenew(subscriptions);

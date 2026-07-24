@@ -7,7 +7,7 @@ import {
   JWK,
   CryptoKey,
 } from 'jose';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { setKeySet } from '../../src/shared/security/jwt-verifier';
 
 export const TEST_ISSUER = 'https://test-idp.local/';
@@ -73,9 +73,11 @@ export function makeDpopProof(
   client: ClientKey,
   method: string,
   url: string,
+  accessToken: string,
   jti: string = randomUUID(),
 ): Promise<string> {
-  return new SignJWT({ htm: method, htu: url, jti })
+  const ath = createHash('sha256').update(accessToken).digest('base64url');
+  return new SignJWT({ htm: method, htu: url, jti, ath })
     .setProtectedHeader({ alg: 'ES256', typ: 'dpop+jwt', jwk: client.publicJwk })
     .setIssuedAt()
     .sign(client.privateKey);
