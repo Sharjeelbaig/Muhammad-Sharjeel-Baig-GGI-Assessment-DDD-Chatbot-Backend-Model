@@ -1,0 +1,115 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  user
+  admin
+}
+
+enum Tier {
+  basic
+  pro
+  enterprise
+}
+
+enum BillingCycle {
+  monthly
+  yearly
+}
+
+enum SubStatus {
+  active
+  inactive
+  cancelled
+}
+
+enum PaymentStatus {
+  success
+  failed
+}
+
+enum QuotaSource {
+  free
+  subscription
+}
+
+model User {
+  id              String   @id @default(uuid())
+  authProviderSub String   @unique                 // 'sub' from the IdP
+  email           String   @unique
+  role            Role     @default(user)
+  createdAt       DateTime @default(now())
+  interactions    ChatInteraction[]
+  subscriptions   Subscription[]
+  freeUsage       MonthlyFreeUsage[]
+}
+
+model MonthlyFreeUsage {
+  id        String @id @default(uuid())
+  userId    String
+  period    String                                 // "YYYY-MM" (UTC)
+  usedCount Int    @default(0)
+  user      User   @relation(fields: [userId], references: [id])
+  @@unique([userId, period])
+}
+
+model ChatInteraction {
+  id         String   @id @default(uuid())
+  userId     String
+  question   String
+  answer     String
+  tokenUsage Int
+  requestId  String
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id])
+  @@index([userId, createdAt])
+}
+
+model Subscription {
+  id                String       @id @default(uuid())
+  userId            String
+  tier              Tier
+  maxMessages       Int?                            // null = unlimited (enterprise)
+  remainingMessages Int?                            // null = unlimited
+  price             Decimal      @db.Decimal(10, 2)
+  billingCycle      BillingCycle
+  autoRenew         Boolean      @default(true)
+  status            SubStatus    @default(active)
+  startDate         DateTime
+  endDate           DateTime
+  renewalDate       DateTime
+  createdAt         DateTime     @default(now())
+  user              User         @relation(fields: [userId], references: [id])
+  payments          PaymentAttempt[]
+  @@index([userId, status])
+  @@index([status, renewalDate])
+}
+
+model PaymentAttempt {
+  id             String        @id @default(uuid())
+  subscriptionId String
+  amount         Decimal       @db.Decimal(10, 2)
+  status         PaymentStatus
+  reason         String?
+  attemptedAt    DateTime      @default(now())
+  subscription   Subscription  @relation(fields: [subscriptionId], references: [id])
+}
+
+model QuotaLedger {
+  id                String      @id @default(uuid())
+  userId            String
+  chatInteractionId String
+  source            QuotaSource
+  subscriptionId    String?
+  period            String?
+  createdAt         DateTime    @default(now())
+}
+
+model UsedNonce {
+  jti       String   @id
+  expiresAt DateTime
+}
