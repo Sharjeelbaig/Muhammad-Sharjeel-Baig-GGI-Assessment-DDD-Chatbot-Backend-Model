@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 
 export interface RequestContext {
     requestId: string;
-    userId: string;
+    /** Filled in by the auth middleware once the caller is identified. */
+    userId?: string;
 }
 
 const als = new AsyncLocalStorage<RequestContext>();
