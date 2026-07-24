@@ -1,6 +1,6 @@
 import { PrismaClient, Prisma } from '@prisma/client';
-import { ChatRepository } from '../domain/chat.repository';
-import { ChatInteraction } from '../domain/chat-interaction';
+import { ChatRepository } from '../domain/repositories/chat.repository';
+import { ChatInteraction } from '../domain/entities/chat-interaction';
 
 type Row = Prisma.ChatInteractionGetPayload<object>;
 

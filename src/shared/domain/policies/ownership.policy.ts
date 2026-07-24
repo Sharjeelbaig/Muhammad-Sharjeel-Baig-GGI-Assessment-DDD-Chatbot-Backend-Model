@@ -1,5 +1,5 @@
-import { Actor } from './actor';
-import { ForbiddenError } from '../errors/app-error';
+import { Actor } from '../actor';
+import { ForbiddenError } from '../../errors/app-error';
 
 /** Reusable rule: only the owner or an admin may touch a resource. */
 export function assertOwnerOrAdmin(actor: Actor, ownerId: string): void {

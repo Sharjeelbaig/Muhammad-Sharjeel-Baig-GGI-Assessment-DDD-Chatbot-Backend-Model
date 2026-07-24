@@ -1,5 +1,5 @@
 import { PrismaClient, Prisma } from '@prisma/client';
-import { DomainUser, UserRepository } from '../domain/user.repository';
+import { DomainUser, UserRepository } from '../domain/repositories/user.repository';
 
 type Row = Prisma.UserGetPayload<object>;
 

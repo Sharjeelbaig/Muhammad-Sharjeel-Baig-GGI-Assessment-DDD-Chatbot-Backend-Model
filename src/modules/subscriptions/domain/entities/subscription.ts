@@ -1,4 +1,4 @@
-import { newId } from '../../../shared/domain/id';
+import { newId } from '../../../../shared/domain/id';
 import { Tier } from './tier';
 import { BillingCycle, BillingPeriod } from './billing-period';
 

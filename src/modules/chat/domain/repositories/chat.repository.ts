@@ -1,4 +1,4 @@
-import { ChatInteraction } from './chat-interaction';
+import { ChatInteraction } from '../entities/chat-interaction';
 
 export interface ChatRepository {
   save(interaction: ChatInteraction): Promise<void>;

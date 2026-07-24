@@ -1,4 +1,4 @@
-import { QuotaDecision } from './quota.service';
+import { QuotaDecision } from '../services/quota.service';
 
 /**
  * Port: the transaction is an implementation detail hidden behind this method.

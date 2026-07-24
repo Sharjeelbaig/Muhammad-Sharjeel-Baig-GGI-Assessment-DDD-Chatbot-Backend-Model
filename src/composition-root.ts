@@ -1,8 +1,8 @@
 import { prisma } from './shared/db/prisma';
-import { PrismaSubscriptionRepository } from './modules/subscriptions/infrastructure/prisma-subscription.repository';
-import { PrismaChatRepository } from './modules/chat/infrastructure/prisma-chat.repository';
-import { PrismaUserRepository } from './modules/users/infrastructure/prisma-user.repository';
-// Lesson 08: import { PrismaQuotaRepository } from './modules/chat/infrastructure/prisma-quota.repository';
+import { PrismaSubscriptionRepository } from './modules/subscriptions/repositories/prisma-subscription.repository';
+import { PrismaChatRepository } from './modules/chat/repositories/prisma-chat.repository';
+import { PrismaUserRepository } from './modules/users/repositories/prisma-user.repository';
+// Lesson 08: import { PrismaQuotaRepository } from './modules/chat/repositories/prisma-quota.repository';
 // Lesson 08: import { MockOpenAiClient } from './modules/chat/infrastructure/mock-openai';
 // Lesson 09: import { MockPaymentGateway } from './modules/subscriptions/infrastructure/mock-payment-gateway';
 // ...use cases imported here...

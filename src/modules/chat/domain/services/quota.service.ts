@@ -1,5 +1,5 @@
-import { Subscription } from '../../subscriptions/domain/subscription';
-import { MonthlyFreeUsage } from './monthly-free-usage';
+import { Subscription } from '../../../subscriptions/domain/entities/subscription';
+import { MonthlyFreeUsage } from '../entities/monthly-free-usage';
 
 export type QuotaDecision =
   { source: 'free' } | { source: 'subscription'; subscription: Subscription };

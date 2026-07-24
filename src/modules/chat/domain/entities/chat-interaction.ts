@@ -1,4 +1,4 @@
-import { newId } from '../../../shared/domain/id';
+import { newId } from '../../../../shared/domain/id';
 
 export class ChatInteraction {
   private constructor(

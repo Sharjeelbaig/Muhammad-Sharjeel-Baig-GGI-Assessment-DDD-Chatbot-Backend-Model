@@ -1,4 +1,4 @@
-import { Role } from '../../../shared/domain/actor';
+import { Role } from '../../../../shared/domain/actor';
 
 export interface DomainUser {
   id: string;

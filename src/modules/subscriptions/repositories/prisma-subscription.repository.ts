@@ -1,7 +1,7 @@
 import { PrismaClient, Prisma } from '@prisma/client';
-import { SubscriptionRepository } from '../domain/subscription.repository';
-import { Subscription } from '../domain/subscription';
-import { Tier } from '../domain/tier';
+import { SubscriptionRepository } from '../domain/repositories/subscription.repository';
+import { Subscription } from '../domain/entities/subscription';
+import { Tier } from '../domain/entities/tier';
 
 // --- the mapper: persistence row <-> domain entity (the seam from Lesson 03) ---
 // Prisma's generated enums are the same string-literal unions as the domain's

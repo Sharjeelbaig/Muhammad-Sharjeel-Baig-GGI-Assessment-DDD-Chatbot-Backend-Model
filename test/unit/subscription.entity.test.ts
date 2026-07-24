@@ -1,5 +1,5 @@
-import { Subscription } from '../../src/modules/subscriptions/domain/subscription';
-import { Tier } from '../../src/modules/subscriptions/domain/tier';
+import { Subscription } from '../../src/modules/subscriptions/domain/entities/subscription';
+import { Tier } from '../../src/modules/subscriptions/domain/entities/tier';
 
 test('basic bundle starts with 10 messages and decrements', () => {
   const sub = Subscription.create({

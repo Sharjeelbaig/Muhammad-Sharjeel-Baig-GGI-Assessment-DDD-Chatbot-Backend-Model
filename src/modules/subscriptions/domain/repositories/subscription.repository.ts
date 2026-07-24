@@ -1,4 +1,4 @@
-import { Subscription } from './subscription';
+import { Subscription } from '../entities/subscription';
 
 /**
  * Port: the domain declares what it needs from storage. No Prisma, no SQL —

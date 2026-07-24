@@ -1,5 +1,5 @@
-import { SubscriptionRepository } from '../../src/modules/subscriptions/domain/subscription.repository';
-import { Subscription } from '../../src/modules/subscriptions/domain/subscription';
+import { SubscriptionRepository } from '../../src/modules/subscriptions/domain/repositories/subscription.repository';
+import { Subscription } from '../../src/modules/subscriptions/domain/entities/subscription';
 
 /**
  * Same port, no Prisma — this is what lets domain tests run without a database.
