@@ -15,5 +15,6 @@ export function createApp(): Express {
         ok( res, {status:'ok'})
     })
     
+    app.use(errorHandler)
     return app
 }
