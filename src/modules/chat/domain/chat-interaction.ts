@@ -28,4 +28,25 @@ export class ChatInteraction {
       new Date(),
     );
   }
+
+  /** Rehydrate from persistence (used by the repository). */
+  static rehydrate(props: {
+    id: string;
+    userId: string;
+    question: string;
+    answer: string;
+    tokenUsage: number;
+    requestId: string;
+    createdAt: Date;
+  }): ChatInteraction {
+    return new ChatInteraction(
+      props.id,
+      props.userId,
+      props.question,
+      props.answer,
+      props.tokenUsage,
+      props.requestId,
+      props.createdAt,
+    );
+  }
 }
